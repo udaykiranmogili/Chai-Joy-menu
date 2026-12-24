@@ -7,7 +7,9 @@
 <title>Chai Joy 2.0 | By Taaza Phal</title>
 
 <style>
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 body {
   margin: 0;
@@ -23,8 +25,14 @@ header {
   padding: 30px 15px;
 }
 
-header h1 { margin: 0; font-size: 32px; }
-header p { margin-bottom: 0; }
+header h1 {
+  margin: 0;
+  font-size: 32px;
+}
+
+header p {
+  margin-bottom: 0;
+}
 
 main {
   max-width: 1100px;
@@ -32,7 +40,9 @@ main {
   padding: 24px 16px;
 }
 
-h2 { text-align: center; }
+h2 {
+  text-align: center;
+}
 
 #categories {
   display: flex;
@@ -56,7 +66,8 @@ h2 { text-align: center; }
   color: white;
 }
 
-#menu {
+#menu,
+#specials {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 20px;
@@ -76,14 +87,41 @@ h2 { text-align: center; }
   background: #eee;
 }
 
-.card-content { padding: 15px; }
-.card h3 { margin: 0 0 8px; }
-.card p { color: #666; line-height: 1.5; }
-.price { font-size: 19px; font-weight: bold; color: #a65d28; }
+.card-content {
+  padding: 15px;
+}
+
+.card h3 {
+  margin: 0 0 8px;
+}
+
+.card p {
+  color: #666;
+  line-height: 1.5;
+}
+
+.price {
+  font-size: 19px;
+  font-weight: bold;
+  color: #a65d28;
+}
 
 #status {
   text-align: center;
   padding: 25px;
+}
+
+#specials-section {
+  margin-bottom: 35px;
+}
+
+.special-heading {
+  color: #a65d28;
+}
+
+#special-status {
+  text-align: center;
+  color: #777;
 }
 
 footer {
@@ -105,14 +143,19 @@ footer {
 </header>
 
 <main>
-  <h2>Our Menu</h2>
+
   <section id="specials-section" style="display:none;">
-  <h2>Today's Specials ✨</h2>
-  <div id="specials"></div>
-</section>
+    <h2 class="special-heading">✨ Today's Specials ✨</h2>
+    <div id="specials"></div>
+    <p id="special-status"></p>
+  </section>
+
+  <h2>Our Menu</h2>
+
   <div id="categories"></div>
   <div id="status">Loading our menu...</div>
   <div id="menu"></div>
+
 </main>
 
 <footer>
@@ -121,15 +164,26 @@ footer {
 </footer>
 
 <script>
+
+// GOOGLE SHEET CONNECTIONS
+
 const CSV_URL =
 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTDuedVW5zw86Y6Sz50GVucEcDEVZg6aQcfxTxxzYkl4_Dg9iDwrfYuBX0DOUaOHgtMwJ0YaGKhJ38r/pub?gid=526447529&single=true&output=csv';
+
+const DAILY_CSV_URL =
+'https://docs.google.com/spreadsheets/d/e/2PACX-1vTDuedVW5zw86Y6Sz50GVucEcDEVZg6aQcfxTxxzYkl4_Dg9iDwrfYuBX0DOUaOHgtMwJ0YaGKhJ38r/pub?gid=1710070445&single=true&output=csv';
 
 let products = [];
 let selectedCategory = 'All';
 
+
+// CSV READER
+
 function parseCSV(text) {
   const rows = [];
-  let row = [], value = '', quoted = false;
+  let row = [];
+  let value = '';
+  let quoted = false;
 
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -147,7 +201,11 @@ function parseCSV(text) {
     } else if ((c === '\n' || c === '\r') && !quoted) {
       if (c === '\r' && text[i + 1] === '\n') i++;
       row.push(value);
-      if (row.some(cell => cell.trim() !== '')) rows.push(row);
+
+      if (row.some(cell => cell.trim() !== '')) {
+        rows.push(row);
+      }
+
       row = [];
       value = '';
     } else {
@@ -156,22 +214,66 @@ function parseCSV(text) {
   }
 
   row.push(value);
-  if (row.some(cell => cell.trim() !== '')) rows.push(row);
+
+  if (row.some(cell => cell.trim() !== '')) {
+    rows.push(row);
+  }
+
   return rows;
 }
 
+
+// ESCAPE HTML
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
+
+
+// FETCH FRESH CSV DATA
+
+async function fetchCSV(url) {
+  const separator = url.includes('?') ? '&' : '?';
+
+  const response = await fetch(
+    url + separator + '_=' + Date.now(),
+    { cache: 'no-store' }
+  );
+
+  if (!response.ok) {
+    throw new Error('Unable to fetch Google Sheet');
+  }
+
+  return await response.text();
+}
+
+
+// LOAD REGULAR MENU
+
 async function loadMenu() {
   try {
-    const response = await fetch(CSV_URL);
-    if (!response.ok) throw new Error('Could not load menu');
-
-    const csv = await response.text();
+    const csv = await fetchCSV(CSV_URL);
     const rows = parseCSV(csv);
-    const headers = rows[0].map(h => h.trim().toLowerCase());
+
+    if (!rows.length) {
+      throw new Error('Empty menu sheet');
+    }
+
+    const headers = rows[0].map(h =>
+      h.trim().toLowerCase()
+    );
 
     const get = (row, name) => {
       const index = headers.indexOf(name);
-      return index >= 0 ? (row[index] || '').trim() : '';
+      return index >= 0
+        ? (row[index] || '').trim()
+        : '';
     };
 
     products = rows.slice(1)
@@ -186,72 +288,209 @@ async function loadMenu() {
       }))
       .filter(p => p.name && p.available === 'TRUE');
 
+    document.getElementById('status').style.display =
+      products.length ? 'none' : 'block';
+
     if (!products.length) {
       document.getElementById('status').textContent =
         'No available products found.';
+      document.getElementById('categories').innerHTML = '';
+      document.getElementById('menu').innerHTML = '';
       return;
     }
 
-    document.getElementById('status').style.display = 'none';
+    if (!products.some(p => p.category === selectedCategory)) {
+      selectedCategory = 'All';
+    }
+
     createCategories();
     showMenu();
 
   } catch (error) {
+    console.error('Menu loading error:', error);
     document.getElementById('status').textContent =
       'Unable to load the menu. Please try again later.';
-    console.error(error);
   }
 }
 
-function createCategories() {
-  const categories = ['All', ...new Set(
-    products.map(p => p.category).filter(Boolean)
-  )];
 
-  document.getElementById('categories').innerHTML =
-    categories.map(category =>
-      `<button class="${category === 'All' ? 'active' : ''}"
-       onclick="filterMenu(${JSON.stringify(category)}, this)">
-       ${escapeHTML(category)}
-       </button>`
-    ).join('');
+// CREATE CATEGORY BUTTONS
+
+function createCategories() {
+  const categories = [
+    'All',
+    ...new Set(products.map(p => p.category).filter(Boolean))
+  ];
+
+  const container = document.getElementById('categories');
+  container.innerHTML = '';
+
+  categories.forEach(category => {
+    const button = document.createElement('button');
+
+    button.textContent = category;
+    button.className =
+      category === selectedCategory ? 'active' : '';
+
+    button.addEventListener('click', () => {
+      filterMenu(category);
+    });
+
+    container.appendChild(button);
+  });
 }
 
-function filterMenu(category, button) {
+
+// FILTER MENU
+
+function filterMenu(category) {
   selectedCategory = category;
-  document.querySelectorAll('#categories button')
-    .forEach(b => b.classList.remove('active'));
-  button.classList.add('active');
+
+  createCategories();
   showMenu();
 }
 
-function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;',
-    '"': '&quot;', "'": '&#39;'
-  }[c]));
-}
+
+// DISPLAY PRODUCTS
 
 function showMenu() {
   const filtered = selectedCategory === 'All'
     ? products
     : products.filter(p => p.category === selectedCategory);
 
-  document.getElementById('menu').innerHTML = filtered.map(p => `
-    <article class="card">
-      <img src="${escapeHTML(p.image)}"
-           alt="${escapeHTML(p.name)}"
-           onerror="this.style.display='none'">
-      <div class="card-content">
-        <h3>${escapeHTML(p.name)}</h3>
-        <p>${escapeHTML(p.description)}</p>
-        <div class="price">₹${escapeHTML(p.price)}</div>
-      </div>
-    </article>
-  `).join('');
+  document.getElementById('menu').innerHTML =
+    filtered.map(p => `
+      <article class="card">
+
+        ${p.image ? `
+          <img
+            src="${escapeHTML(p.image)}"
+            alt="${escapeHTML(p.name)}"
+            onerror="this.style.display='none'">
+        ` : ''}
+
+        <div class="card-content">
+          <h3>${escapeHTML(p.name)}</h3>
+          <p>${escapeHTML(p.description)}</p>
+          <div class="price">
+            ₹${escapeHTML(p.price)}
+          </div>
+        </div>
+
+      </article>
+    `).join('');
 }
 
-loadMenu();
+
+// CONVERT SHEET DATE TO YYYY-MM-DD
+
+function dateKey(value) {
+  const s = String(value).trim();
+
+  // YYYY-MM-DD
+  let match = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+
+  if (match) {
+    return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
+  }
+
+  // DD/MM/YYYY
+  match = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+
+  if (match) {
+    return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+  }
+
+  return '';
+}
+
+
+// LOAD TODAY'S SPECIALS
+
+async function loadSpecials() {
+  const section = document.getElementById('specials-section');
+  const container = document.getElementById('specials');
+
+  try {
+    const csv = await fetchCSV(DAILY_CSV_URL);
+    const rows = parseCSV(csv);
+
+    if (!rows.length) {
+      throw new Error('Empty daily menu sheet');
+    }
+
+    const headers = rows[0].map(h =>
+      h.trim().toLowerCase()
+    );
+
+    const get = (row, name) => {
+      const index = headers.indexOf(name);
+
+      return index >= 0
+        ? (row[index] || '').trim()
+        : '';
+    };
+
+    const now = new Date();
+
+    const today =
+      now.getFullYear() + '-' +
+      String(now.getMonth() + 1).padStart(2, '0') + '-' +
+      String(now.getDate()).padStart(2, '0');
+
+    const specials = rows.slice(1)
+      .map(row => ({
+        date: dateKey(get(row, 'date')),
+        title: get(row, 'special title'),
+        description: get(row, 'description'),
+        price: get(row, 'special price'),
+        active: get(row, 'active').toUpperCase()
+      }))
+      .filter(item =>
+        item.date === today &&
+        item.title &&
+        item.active === 'TRUE'
+      );
+
+    if (!specials.length) {
+      section.style.display = 'none';
+      container.innerHTML = '';
+      return;
+    }
+
+    section.style.display = 'block';
+
+    container.innerHTML = specials.map(item => `
+      <article class="card">
+        <div class="card-content">
+          <h3>${escapeHTML(item.title)}</h3>
+          <p>${escapeHTML(item.description)}</p>
+          <div class="price">
+            ₹${escapeHTML(item.price)}
+          </div>
+        </div>
+      </article>
+    `).join('');
+
+  } catch (error) {
+    console.error('Specials loading error:', error);
+  }
+}
+
+
+// AUTOMATIC REFRESH EVERY 60 SECONDS
+
+async function refreshMenu() {
+  await Promise.all([
+    loadMenu(),
+    loadSpecials()
+  ]);
+}
+
+refreshMenu();
+
+setInterval(refreshMenu, 60000);
+
 </script>
 
 </body>
